@@ -1,0 +1,198 @@
+-- Configuración General
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local LocalPlayer = Players.LocalPlayer
+local Character = LocalPlayer.Character or LocalPlayer.CharacterAdded:Wait()
+local Humanoid = Character:WaitForChild("Humanoid")
+local RootPart = Character:WaitForChild("HumanoidRootPart")
+
+-- Variables de Estado
+local isFlyActive = false
+local isNoclipActive = false
+local isAimbotActive = false
+local antiaimAngle = 0
+
+-- Crear GUI Personalizada
+local gui = Instance.new("ScreenGui")
+gui.Name = "CustomGUI"
+gui.ResetOnSpawn = false
+gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
+
+-- Botón Flotante Principal
+local mainButton = Instance.new("TextButton")
+mainButton.Name = "MainButton"
+mainButton.Size = UDim2.new(0, 150, 0, 50)
+mainButton.Position = UDim2.new(0.5, -75, 0.1, 0) -- Posición superior central
+mainButton.Text = "Abrir Menú"
+mainButton.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
+mainButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+mainButton.Font = Enum.Font.SourceSansBold
+mainButton.TextSize = 18
+mainButton.BorderSizePixel = 0
+mainButton.Parent = gui
+
+-- Panel Oculto (Menú)
+local menuPanel = Instance.new("Frame")
+menuPanel.Name = "MenuPanel"
+menuPanel.Size = UDim2.new(0, 250, 0, 300)
+menuPanel.Position = UDim2.new(0.5, -125, 0.2, 0)
+menuPanel.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+menuPanel.BorderSizePixel = 0
+menuPanel.Visible = false
+menuPanel.Parent = gui
+
+-- Función para crear botones dentro del menú
+local function createMenuItem(name, color, action)
+    local btn = Instance.new("TextButton")
+    btn.Size = UDim2.new(1, -20, 0, 40)
+    btn.Position = UDim2.new(0, 10, 0, 10)
+    btn.BackgroundColor3 = color
+    btn.Text = name
+    btn.TextColor3 = Color3.fromRGB(255, 255, 255)
+    btn.Font = Enum.Font.SourceSansBold
+    btn.TextSize = 16
+    btn.BorderSizePixel = 0
+    btn.Parent = menuPanel
+    
+    -- Ajustar posición Y dinámicamente
+    local yPos = 10
+    for _, child in ipairs(menuPanel:GetChildren()) do
+        if child:IsA("TextButton") and child ~= btn then
+            yPos = yPos + 50
+        end
+    end
+    btn.Position = UDim2.new(0, 10, 0, yPos)
+
+    btn.MouseButton1Click:Connect(function()
+        action()
+    end)
+end
+
+-- Crear botones de función
+createMenuItem("Aimbot", Color3.fromRGB(0, 100, 255), function()
+    isAimbotActive = not isAimbotActive
+    print("Aimbot: " .. tostring(isAimbotActive))
+end)
+
+createMenuItem("Fly", Color3.fromRGB(255, 165, 0), function()
+    isFlyActive = not isFlyActive
+    print("Fly: " .. tostring(isFlyActive))
+end)
+
+createMenuItem("Noclip", Color3.fromRGB(255, 0, 0), function()
+    isNoclipActive = not isNoclipActive
+    print("Noclip: " .. tostring(isNoclipActive))
+end)
+
+createMenuItem("Antiaim (360)", Color3.fromRGB(128, 0, 128), function()
+    antiaimAngle = antiaimAngle + 90
+    print("Antiaim rotado a: " .. antiaimAngle)
+end)
+
+-- Botón para cerrar/abrir menú
+mainButton.MouseButton1Click:Connect(function()
+    menuPanel.Visible = not menuPanel.Visible
+    mainButton.Text = menuPanel.Visible and "Cerrar Menú" or "Abrir Menú"
+end)
+
+-- Lógica de Aimbot
+local function getClosestEnemy()
+    local closest = nil
+    local minDist = math.huge
+    local camera = workspace.CurrentCamera
+    
+    for _, player in ipairs(Players:GetPlayers()) do
+        if player ~= LocalPlayer and player.Character and player.Character:FindFirstChild("Head") then
+            local dist = (camera.CFrame.p - player.Character.Head.Position).Magnitude
+            if dist < minDist then
+                minDist = dist
+                closest = player.Character
+            end
+        end
+    end
+    return closest
+end
+
+-- Loop Principal
+RunService.RenderStepped:Connect(function()
+    local character = LocalPlayer.Character
+    if not character then return end
+    
+    -- Aimbot Logic
+    if isAimbotActive then
+        local target = getClosestEnemy()
+        if target then
+            local head = target:FindFirstChild("Head")
+            if head then
+                LocalPlayer.CameraMode = Enum.CameraMode.LockFirstPerson
+                LocalPlayer.Character.HumanoidRootPart.CFrame = CFrame.new(RootPart.CFrame.p, head.Position)
+            end
+        end
+    else
+        LocalPlayer.CameraMode = Enum.CameraMode.FreeLook
+    end
+
+    -- Fly Logic
+    if isFlyActive then
+        RootPart.Velocity = Vector3.new(0, 0, 0) -- Reset velocity
+        -- Movimiento con teclas W,A,S,D
+        local moveDir = Vector3.new(0,0,0)
+        if UserInputService:IsKeyDown(Enum.KeyCode.W) then moveDir = moveDir + Vector3.new(0,0,-1) end
+        if UserInputService:IsKeyDown(Enum.KeyCode.S) then moveDir = moveDir + Vector3.new(0,0,1) end
+        if UserInputService:IsKeyDown(Enum.KeyCode.A) then moveDir = moveDir + Vector3.new(-1,0,0) end
+        if UserInputService:IsKeyDown(Enum.KeyCode.D) then moveDir = moveDir + Vector3.new(1,0,0) end
+        
+        -- Aplicar movimiento relativo a la cámara
+        local camCFrame = workspace.CurrentCamera.CFrame
+        local forward = camCFrame.LookVector
+        local right = camCFrame.RightVector
+        local direction = (forward * -moveDir.Z + right * moveDir.X) * 50
+        RootPart.CFrame = RootPart.CFrame + direction
+    end
+
+    -- Noclip Logic
+    if isNoclipActive then
+        for _, part in ipairs(character:GetDescendants()) do
+            if part:IsA("BasePart") then
+                part.CanCollide = false
+            end
+        end
+    else
+        for _, part in ipairs(character:GetDescendants()) do
+            if part:IsA("BasePart") then
+                part.CanCollide = true
+            end
+        end
+    end
+
+    -- Antiaim Logic (Giro de cámara)
+    if antiaimAngle > 0 then
+        LocalPlayer.Character.HumanoidRootPart.CFrame = CFrame.new(RootPart.CFrame.p, RootPart.CFrame.p + Vector3.new(math.cos(antiaimAngle * math.pi / 180), 0, math.sin(antiaimAngle * math.pi / 180)))
+    end
+end)
+
+-- ESP Logic (Dibujar cajas alrededor de enemigos)
+local espFolder = Instance.new("Folder")
+espFolder.Name = "ESPCornerBoxes"
+espFolder.Parent = workspace
+
+local function updateESP()
+    -- Limpiar ESP anterior
+    for _, box in ipairs(espFolder:GetChildren()) do
+        box:Destroy()
+    end
+    
+    for _, player in ipairs(Players:GetPlayers()) do
+        if player ~= LocalPlayer and player.Character and player.Character:FindFirstChild("Head") then
+            local head = player.Character.Head
+            local box = Instance.new("BoxHandleAdornment")
+            box.Size = Vector3.new(2, 3, 2)
+            box.Color3 = Color3.fromRGB(255, 0, 0) -- Rojo para enemigos
+            box.Adornee = head
+            box.Parent = espFolder
+        end
+    end
+end
+
+RunService.RenderStepped:Connect(updateESP)
