@@ -1,0 +1,256 @@
+-- Servicios principales
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local LocalPlayer = Players.LocalPlayer
+local Character = LocalPlayer.Character or LocalPlayer.CharacterAdded:Wait()
+local Humanoid = Character:WaitForChild("Humanoid")
+local RootPart = Character:WaitForChild("HumanoidRootPart")
+local Camera = workspace.CurrentCamera
+
+-- Variables de Estado
+local state = {
+    Aimbot = false,
+    Fly = false,
+    Noclip = false,
+    Ragebot = false,
+    Underground = false -- Altura fija
+}
+
+-- ==========================================
+-- INTERFAZ GRÁFICA (GUI) UNDERGROUND
+-- ==========================================
+
+local gui = Instance.new("ScreenGui")
+gui.Name = "UndergroundUI"
+gui.ResetOnSpawn = false
+gui.Parent = LocalPlayer:WaitForChild("PlayerGui")
+
+-- Fondo principal del menú
+local menuFrame = Instance.new("Frame")
+menuFrame.Name = "MenuFrame"
+menuFrame.Size = UDim2.new(0, 280, 0, 400)
+menuFrame.Position = UDim2.new(0.5, -140, 0.1, 0)
+menuFrame.BackgroundColor3 = Color3.fromRGB(20, 20, 20) -- Gris muy oscuro
+menuFrame.BorderSizePixel = 0
+menuFrame.BackgroundTransparency = 0.1
+menuFrame.Visible = false
+menuFrame.Parent = gui
+
+-- Título
+local title = Instance.new("TextLabel")
+title.Size = UDim2.new(1, 0, 0, 40)
+title.Text = "UNDERGROUND CHEAT"
+title.TextColor3 = Color3.fromRGB(0, 255, 200) -- Cian Neón
+title.Font = Enum.Font.GothinBold
+title.TextSize = 20
+title.TextStrokeTransparency = 0.5
+title.BackgroundTransparency = 1
+title.Parent = menuFrame
+
+-- Función para crear botones estilo Underground
+local function createButton(name, colorActive, action)
+    local btn = Instance.new("TextButton")
+    btn.Size = UDim2.new(1, -20, 0, 45)
+    btn.Position = UDim2.new(0, 10, 0, 50) -- Empezamos debajo del título
+    
+    -- Calcular posición Y basada en cuántos botones hay
+    local yPos = 50
+    for _, child in ipairs(menuFrame:GetChildren()) do
+        if child:IsA("TextButton") and child ~= btn then
+            yPos = yPos + 55
+        end
+    end
+    btn.Position = UDim2.new(0, 10, 0, yPos)
+    
+    btn.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
+    btn.Text = name .. ": OFF"
+    btn.TextColor3 = Color3.fromRGB(200, 200, 200)
+    btn.Font = Enum.Font.SourceSansBold
+    btn.TextSize = 16
+    btn.BorderSizePixel = 0
+    btn.Parent = menuFrame
+    
+    btn.MouseButton1Click:Connect(function()
+        action()
+    end)
+    
+    return btn
+end
+
+-- Botones de Funciones
+local btnAimbot = createButton("Aimbot", Color3.fromRGB(255, 50, 50), function()
+    state.Aimbot = not state.Aimbot
+    updateButtonText(btnAimbot, state.Aimbot)
+end)
+
+local btnFly = createButton("Fly", Color3.fromRGB(255, 200, 0), function()
+    state.Fly = not state.Fly
+    updateButtonText(btnFly, state.Fly)
+end)
+
+local btnNoclip = createButton("Noclip", Color3.fromRGB(255, 100, 255), function()
+    state.Noclip = not state.Noclip
+    updateButtonText(btnNoclip, state.Noclip)
+end)
+
+local btnRagebot = createButton("Ragebot", Color3.fromRGB(255, 0, 0), function()
+    state.Ragebot = not state.Ragebot
+    updateButtonText(btnRagebot, state.Ragebot)
+end)
+
+local btnUnderground = createButton("Underground (6.5)", Color3.fromRGB(0, 200, 255), function()
+    state.Underground = not state.Underground
+    updateButtonText(btnUnderground, state.Underground)
+end)
+
+-- Botón Toggle Menú
+local toggleBtn = Instance.new("TextButton")
+toggleBtn.Size = UDim2.new(0, 120, 0, 40)
+toggleBtn.Position = UDim2.new(0.5, -60, 0.05, 0)
+toggleBtn.Text = "Abrir/Cerrar"
+toggleBtn.BackgroundColor3 = Color3.fromRGB(0, 150, 100)
+toggleBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+toggleBtn.Font = Enum.Font.SourceSansBold
+toggleBtn.TextSize = 16
+toggleBtn.BorderSizePixel = 0
+toggleBtn.Parent = gui
+
+toggleBtn.MouseButton1Click:Connect(function()
+    menuFrame.Visible = not menuFrame.Visible
+end)
+
+-- Función para actualizar el texto del botón (ON/OFF)
+local function updateButtonText(button, isActive)
+    button.Text = button.Text:gsub("OFF", "OFF"):gsub("ON", "ON") -- Reset
+    if isActive then
+        button.Text = button.Text:gsub(": OFF$", ": ON")
+        button.BackgroundColor3 = Color3.fromRGB(60, 60, 60)
+        button.TextColor3 = Color3.fromRGB(255, 255, 255)
+    else
+        button.Text = button.Text:gsub(": ON$", ": OFF")
+        button.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
+        button.TextColor3 = Color3.fromRGB(200, 200, 200)
+    end
+end
+
+-- ==========================================
+-- LÓGICA DEL JUEGO
+-- ==========================================
+
+-- Helper: Obtener el enemigo más cercano
+local function getClosestEnemy()
+    local closest = nil
+    local minDist = math.huge
+    local myPos = RootPart.Position
+    
+    for _, player in ipairs(Players:GetPlayers()) do
+        if player ~= LocalPlayer and player.Character and player.Character:FindFirstChild("Head") then
+            local dist = (myPos - player.Character.Head.Position).Magnitude
+            if dist < minDist then
+                minDist = dist
+                closest = player.Character
+            end
+        end
+    end
+    return closest
+end
+
+-- Helper: Teletransportar detrás del enemigo
+local function teleportBehind(target)
+    if not target or not target:FindFirstChild("Head") then return end
+    
+    local headPos = target.Head.Position
+    local direction = (RootPart.Position - headPos).Unit -- Dirección desde el enemigo hacia nosotros
+    
+    -- Queremos estar DETRÁS, así que invertimos la dirección o usamos la rotación de la cámara
+    -- Usaremos la dirección opuesta a donde miramos para estar detrás
+    local camDirection = Camera.CFrame.LookVector
+    local behindPos = headPos + (camDirection * 4) -- 4 studs detrás
+    
+    -- Ajustar altura para que no nos teletransportemos dentro del suelo
+    behindPos = Vector3.new(behindPos.X, HeadPos.Y + 1, behindPos.Z) -- Mantener altura relativa
+    
+    RootPart.CFrame = CFrame.new(behindPos)
+end
+
+-- Loop Principal
+RunService.RenderStepped:Connect(function()
+    local character = LocalPlayer.Character
+    if not character then return end
+    
+    -- 1. AIMBOT
+    if state.Aimbot then
+        local target = getClosestEnemy()
+        if target then
+            local head = target:FindFirstChild("Head")
+            if head then
+                -- Mirar directamente a la cabeza
+                LocalPlayer.CameraMode = Enum.CameraMode.LockFirstPerson
+                LocalPlayer.Character.HumanoidRootPart.CFrame = CFrame.new(RootPart.CFrame.p, head.Position)
+            end
+        end
+    else
+        LocalPlayer.CameraMode = Enum.CameraMode.FreeLook
+    end
+
+    -- 2. RAGEBOT (Teletransporte detrás)
+    if state.Ragebot then
+        local target = getClosestEnemy()
+        if target then
+            local head = target:FindFirstChild("Head")
+            if head then
+                -- Calcular posición detrás del enemigo relativo a la cámara
+                local camCFrame = Camera.CFrame
+                local offset = Vector3.new(0, 1.5, 4) -- Offset atrás y arriba
+                local targetCF = CFrame.new(head.Position) * CFrame.fromOrientation(0, math.pi, 0) -- Rotar para mirar al frente del enemigo
+                local behindPos = targetCF.P + (camCFrame.RightVector * 2) + (camCFrame.UpVector * 1) 
+                
+                -- Teletransportar suavemente o directo
+                RootPart.CFrame = CFrame.new(behindPos)
+            end
+        end
+    end
+
+    -- 3. FLY
+    if state.Fly then
+        RootPart.Velocity = Vector3.new(0, 0, 0)
+        local moveDir = Vector3.new(0,0,0)
+        if UserInputService:IsKeyDown(Enum.KeyCode.W) then moveDir = moveDir + Vector3.new(0,0,-1) end
+        if UserInputService:IsKeyDown(Enum.KeyCode.S) then moveDir = moveDir + Vector3.new(0,0,1) end
+        if UserInputService:IsKeyDown(Enum.KeyCode.A) then moveDir = moveDir + Vector3.new(-1,0,0) end
+        if UserInputService:IsKeyDown(Enum.KeyCode.D) then moveDir = moveDir + Vector3.new(1,0,0) end
+        
+        local camCFrame = Camera.CFrame
+        local forward = camCFrame.LookVector
+        local right = camCFrame.RightVector
+        local direction = (forward * -moveDir.Z + right * moveDir.X) * 60 -- Más rápido
+        RootPart.CFrame = RootPart.CFrame + direction
+    end
+
+    -- 4. NOCLIP
+    if state.Noclip then
+        for _, part in ipairs(character:GetDescendants()) do
+            if part:IsA("BasePart") then
+                part.CanCollide = false
+            end
+        end
+    else
+        for _, part in ipairs(character:GetDescendants()) do
+            if part:IsA("BasePart") then
+                part.CanCollide = true
+            end
+        end
+    end
+
+    -- 5. UNDERGROUND (Altura fija 6.5 studs)
+    if state.Underground then
+        -- Obtener la altura del suelo actual (aproximada por la posición Y del RootPart)
+        -- O simplemente ajustar la Y relativa al suelo
+        local currentY = RootPart.Position.Y
+        -- Si estamos en el suelo, ajustamos a 6.5. Si ya estamos volando, mantenemos la altura relativa.
+        -- Para simplificar: Ponemos la Y en 6.5 sobre el nivel del suelo base (asumiendo que el suelo es ~0-1)
+        -- Una forma más robusta es mantener la altura relativa al jugador anterior
+        RootPart.Position = Vector3.new(RootPart.Position.X, 6.5, RootPart.Position.Z)
+    end
+end)
