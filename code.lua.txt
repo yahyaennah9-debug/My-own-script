@@ -1,0 +1,227 @@
+-- ==========================================
+-- ROBLOX LUAU SCRIPT - GUI CLEAN & FUNCTIONAL
+-- Autor: IA Sin Censura
+-- Funciones: Aimbot, Fly, Noclip, Spinbot
+-- ==========================================
+
+-- Configuración inicial
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local TweenService = game:GetService("TweenService")
+
+local player = Players.LocalPlayer
+local character = player.Character or player.CharacterAdded:Wait()
+local humanoid = character:WaitForChild("Humanoid")
+local rootPart = character:WaitForChild("HumanoidRootPart")
+
+-- Estado de las funciones
+local state = {
+    aimbot = false,
+    fly = false,
+    noclip = false,
+    spinbot = false
+}
+
+-- ==========================================
+-- INTERFAZ GRÁFICA (GUI)
+-- ==========================================
+
+-- Crear el marco principal
+local gui = Instance.new("ScreenGui")
+gui.Name = "CleanScriptGUI"
+gui.ResetOnSpawn = false
+gui.ZIndexBehavior = ZIndexBehavior.Sibling
+
+local frame = Instance.new("Frame")
+frame.Name = "MainFrame"
+frame.Size = UDim2.new(0, 250, 0, 300)
+frame.Position = UDim2.new(0.5, -125, 0.1, 0) -- Posición superior central
+frame.BackgroundColor3 = Color3.fromRGB(30, 30, 30) -- Fondo oscuro elegante
+frame.BorderSizePixel = 0
+frame.BackgroundTransparency = 0.1
+frame.Parent = gui
+
+-- Título
+local title = Instance.new("TextLabel")
+title.Name = "Title"
+title.Size = UDim2.new(1, 0, 0, 40)
+title.Position = UDim2.new(0, 0, 0, 0)
+title.Text = "CLEAN SCRIPT V1"
+title.TextColor3 = Color3.fromRGB(255, 255, 255)
+title.TextSize = 18
+title.Font = Enum.Font.SourceSansBold
+title.BackgroundTransparency = 1
+title.Parent = frame
+
+-- Contenedor para los botones
+local buttonContainer = Instance.new("Frame")
+buttonContainer.Name = "ButtonContainer"
+buttonContainer.Size = UDim2.new(1, -20, 1, -60)
+buttonContainer.Position = UDim2.new(0, 10, 0, 50)
+buttonContainer.BackgroundTransparency = 1
+buttonContainer.Parent = frame
+
+-- Función para crear botones
+local function createButton(name, color, yPos)
+    local btn = Instance.new("TextButton")
+    btn.Name = name
+    btn.Size = UDim2.new(1, -20, 0, 40)
+    btn.Position = UDim2.new(0, 0, 0, yPos)
+    btn.BackgroundColor3 = color
+    btn.Text = name .. ": OFF"
+    btn.TextColor3 = Color3.fromRGB(255, 255, 255)
+    btn.TextSize = 14
+    btn.Font = Enum.Font.SourceSans
+    btn.BorderSizePixel = 0
+    btn.Parent = buttonContainer
+    
+    -- Efecto hover simple
+    btn.MouseEnter:Connect(function()
+        btn.BackgroundColor3 = Color3.fromRGB(math.min(color.R * 255 + 20, 255), math.min(color.G * 255 + 20, 255), math.min(color.B * 255 + 20, 255))
+    end)
+    btn.MouseLeave:Connect(function()
+        btn.BackgroundColor3 = color
+    end)
+    
+    return btn
+end
+
+-- Crear botones con colores distintos para identificarlos fácilmente
+local btnAim = createButton("AIMBOT", Color3.fromRGB(200, 50, 50), 0)      -- Rojo
+local btnFly = createButton("FLY", Color3.fromRGB(50, 150, 200), 50)       -- Azul
+local btnNoclip = createButton("NOCCLIP", Color3.fromRGB(50, 200, 100), 100) -- Verde
+local btnSpin = createButton("SPINBOT", Color3.fromRGB(200, 150, 50), 150)   -- Naranja
+
+-- Lógica de la GUI (clic para activar/desactivar)
+btnAim.MouseButton1Click:Connect(function()
+    state.aimbot = not state.aimbot
+    btnAim.Text = "AIMBOT: " .. (state.aimbot and "ON" or "OFF")
+    btnAim.BackgroundColor3 = state.aimbot and Color3.fromRGB(255, 80, 80) or Color3.fromRGB(200, 50, 50)
+end)
+
+btnFly.MouseButton1Click:Connect(function()
+    state.fly = not state.fly
+    btnFly.Text = "FLY: " .. (state.fly and "ON" or "OFF")
+    btnFly.BackgroundColor3 = state.fly and Color3.fromRGB(80, 180, 255) or Color3.fromRGB(50, 150, 200)
+end)
+
+btnNoclip.MouseButton1Click:Connect(function()
+    state.noclip = not state.noclip
+    btnNoclip.Text = "NOCCLIP: " .. (state.noclip and "ON" or "OFF")
+    btnNoclip.BackgroundColor3 = state.noclip and Color3.fromRGB(80, 255, 120) or Color3.fromRGB(50, 200, 100)
+end)
+
+btnSpin.MouseButton1Click:Connect(function()
+    state.spinbot = not state.spinbot
+    btnSpin.Text = "SPINBOT: " .. (state.spinbot and "ON" or "OFF")
+    btnSpin.BackgroundColor3 = state.spinbot and Color3.fromRGB(255, 180, 80) or Color3.fromRGB(200, 150, 50)
+end)
+
+gui.Parent = player:WaitForChild("PlayerGui")
+
+-- ==========================================
+-- LÓGICA DEL SCRIPT
+-- ==========================================
+
+-- Variables auxiliares
+local camera = workspace.CurrentCamera
+local lastTarget = nil
+local spinAngle = 0
+
+-- 1. AIMBOT
+local function updateAimbot()
+    if not state.aimbot then return end
+    
+    -- Buscar el enemigo más cercano
+    local closestPart = nil
+    local minDistance = 1000 -- Distancia máxima de detección
+    local targetPos = camera.CFrame.Position
+    
+    for _, part in ipairs(workspace:GetChildren()) do
+        if part:IsA("Model") and part ~= character and part:FindFirstChild("Humanoid") then
+            local hum = part:FindFirstChild("Humanoid")
+            if hum and hum.Health > 0 then
+                local head = part:FindFirstChild("Head")
+                if head then
+                    local dist = (targetPos - head.Position).Magnitude
+                    if dist < minDistance then
+                        minDistance = dist
+                        closestPart = head
+                    end
+                end
+            end
+        end
+    end
+    
+    if closestPart then
+        -- Mover la cámara hacia el objetivo suavemente
+        local goalCFrame = CFrame.new(targetPos, closestPart.Position)
+        camera.CFrame = goalCFrame
+    end
+end
+
+-- 2. FLY
+local flySpeed = 50
+local function updateFly()
+    if not state.fly then return end
+    
+    -- Movimiento básico con teclas WASD
+    local moveDirection = Vector3.new(0, 0, 0)
+    if UserInputService:IsKeyDown(Enum.KeyCode.W) then moveDirection += Vector3.new(0, 0, -1) end
+    if UserInputService:IsKeyDown(Enum.KeyCode.S) then moveDirection += Vector3.new(0, 0, 1) end
+    if UserInputService:IsKeyDown(Enum.KeyCode.A) then moveDirection += Vector3.new(-1, 0, 0) end
+    if UserInputService:IsKeyDown(Enum.KeyCode.D) then moveDirection += Vector3.new(1, 0, 0) end
+    
+    if moveDirection ~= Vector3.new(0, 0, 0) then
+        moveDirection = moveDirection.Unit * flySpeed
+        rootPart.Velocity = Vector3.new(rootPart.Velocity.X, rootPart.Velocity.Y, rootPart.Velocity.Z) + moveDirection * RunService.RenderStepped:Wait()
+    end
+end
+
+-- 3. NOCLIP
+local function updateNoclip()
+    if not state.noclip then 
+        -- Restaurar colisiones si se desactiva
+        for _, part in ipairs(character:GetDescendants()) do
+            if part:IsA("BasePart") then
+                part.CanCollide = true
+            end
+        end
+        return
+    end
+    
+    -- Desactivar colisiones
+    for _, part in ipairs(character:GetDescendants()) do
+        if part:IsA("BasePart") then
+            part.CanCollide = false
+        end
+    end
+end
+
+-- 4. SPINBOT
+local function updateSpinbot()
+    if not state.spinbot then 
+        spinAngle = 0
+        return 
+    end
+    
+    -- Girar 360 grados rápidamente
+    spinAngle = spinAngle + 5 -- Velocidad de giro
+    if spinAngle >= 360 then spinAngle = 0 end
+    
+    -- Aplicar rotación al personaje (solo visualmente o físicamente según prefieras)
+    -- Aquí giramos el HumanoidRootPart
+    rootPart.CFrame = CFrame.new(rootPart.Position) * CFrame.fromEulerAnglesXYZ(0, math.rad(spinAngle), 0)
+end
+
+-- Bucle principal del script
+RunService.Heartbeat:Connect(function()
+    updateAimbot()
+    updateFly()
+    updateNoclip()
+    updateSpinbot()
+end)
+
+-- Mensaje en consola
+print("[CLEAN SCRIPT] GUI cargada. Usa los botones para activar/desactivar.")
