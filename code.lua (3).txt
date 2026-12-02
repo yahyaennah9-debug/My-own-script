@@ -1,0 +1,236 @@
+-- Servicios principales
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local LocalPlayer = Players.LocalPlayer
+local Character = LocalPlayer.Character or LocalPlayer.CharacterAdded:Wait()
+local Humanoid = Character:WaitForChild("Humanoid")
+local RootPart = Character:WaitForChild("HumanoidRootPart")
+local Camera = workspace.CurrentCamera
+
+-- Variables de Estado
+local state = {
+    Aimbot = false,
+    Fly = false,
+    Noclip = false,
+    Ragebot = false,
+    Underground = false
+}
+
+-- ==========================================
+-- INTERFAZ GRÁFICA (GUI) ROBUSTA
+-- ==========================================
+
+-- Crear la GUI una sola vez
+local gui = Instance.new("ScreenGui")
+gui.Name = "UndergroundUI_v2"
+gui.ResetOnSpawn = false -- Importante: No se borra al morir
+gui.Parent = LocalPlayer:WaitForChild("PlayerGui")
+
+-- Botón Flotante Principal (Siempre visible)
+local toggleBtn = Instance.new("TextButton")
+toggleBtn.Name = "ToggleMenu"
+toggleBtn.Size = UDim2.new(0, 60, 0, 40)
+toggleBtn.Position = UDim2.new(0.95, -70, 0.05, 0) -- Esquina superior derecha
+toggleBtn.Text = "MENU"
+toggleBtn.BackgroundColor3 = Color3.fromRGB(0, 150, 100)
+toggleBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+toggleBtn.Font = Enum.Font.SourceSansBold
+toggleBtn.TextSize = 16
+toggleBtn.BorderSizePixel = 0
+toggleBtn.Parent = gui
+
+-- Panel del Menú (Oculto al inicio)
+local menuFrame = Instance.new("Frame")
+menuFrame.Name = "MenuPanel"
+menuFrame.Size = UDim2.new(0, 260, 0, 380)
+menuFrame.Position = UDim2.new(0.5, -130, 0.1, 0)
+menuFrame.BackgroundColor3 = Color3.fromRGB(25, 25, 25)
+menuFrame.BorderSizePixel = 0
+menuFrame.BackgroundTransparency = 0.1
+menuFrame.Visible = false
+menuFrame.Parent = gui
+
+-- Título
+local title = Instance.new("TextLabel")
+title.Size = UDim2.new(1, 0, 0, 40)
+title.Text = "UNDERGROUND CHEAT"
+title.TextColor3 = Color3.fromRGB(0, 255, 200)
+title.Font = Enum.Font.GothinBold
+title.TextSize = 18
+title.TextStrokeTransparency = 0.5
+title.BackgroundTransparency = 1
+title.Parent = menuFrame
+
+-- Función para crear botones del menú
+local function createMenuItem(name, colorActive, action)
+    local btn = Instance.new("TextButton")
+    btn.Size = UDim2.new(1, -20, 0, 45)
+    btn.Position = UDim2.new(0, 10, 0, 50)
+    
+    -- Posicionar dinámicamente
+    local yPos = 50
+    for _, child in ipairs(menuFrame:GetChildren()) do
+        if child:IsA("TextButton") and child ~= btn then
+            yPos = yPos + 55
+        end
+    end
+    btn.Position = UDim2.new(0, 10, 0, yPos)
+    
+    btn.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
+    btn.Text = name .. ": OFF"
+    btn.TextColor3 = Color3.fromRGB(220, 220, 220)
+    btn.Font = Enum.Font.SourceSansBold
+    btn.TextSize = 15
+    btn.BorderSizePixel = 0
+    btn.Parent = menuFrame
+    
+    btn.MouseButton1Click:Connect(function()
+        action()
+    end)
+    
+    return btn
+end
+
+-- Crear los botones de funciones
+local btnAimbot = createMenuItem("Aimbot", Color3.fromRGB(255, 50, 50), function()
+    state.Aimbot = not state.Aimbot
+    updateButtonText(btnAimbot, state.Aimbot)
+end)
+
+local btnFly = createMenuItem("Fly", Color3.fromRGB(255, 200, 0), function()
+    state.Fly = not state.Fly
+    updateButtonText(btnFly, state.Fly)
+end)
+
+local btnNoclip = createMenuItem("Noclip", Color3.fromRGB(255, 100, 255), function()
+    state.Noclip = not state.Noclip
+    updateButtonText(btnNoclip, state.Noclip)
+end)
+
+local btnRagebot = createMenuItem("Ragebot", Color3.fromRGB(255, 0, 0), function()
+    state.Ragebot = not state.Ragebot
+    updateButtonText(btnRagebot, state.Ragebot)
+end)
+
+local btnUnderground = createMenuItem("Underground (6.5)", Color3.fromRGB(0, 200, 255), function()
+    state.Underground = not state.Underground
+    updateButtonText(btnUnderground, state.Underground)
+end)
+
+-- Función para actualizar texto ON/OFF
+local function updateButtonText(button, isActive)
+    if isActive then
+        button.Text = button.Text:gsub(": OFF$", ": ON")
+        button.BackgroundColor3 = Color3.fromRGB(60, 60, 60)
+        button.TextColor3 = Color3.fromRGB(255, 255, 255)
+    else
+        button.Text = button.Text:gsub(": ON$", ": OFF")
+        button.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
+        button.TextColor3 = Color3.fromRGB(200, 200, 200)
+    end
+end
+
+-- Toggle del menú con el botón flotante
+toggleBtn.MouseButton1Click:Connect(function()
+    menuFrame.Visible = not menuFrame.Visible
+end)
+
+-- ==========================================
+-- LÓGICA DEL JUEGO (CORREGIDA)
+-- ==========================================
+
+-- Helper: Obtener el enemigo más cercano
+local function getClosestEnemy()
+    local closest = nil
+    local minDist = math.huge
+    local myPos = RootPart.Position
+    
+    for _, player in ipairs(Players:GetPlayers()) do
+        if player ~= LocalPlayer and player.Character and player.Character:FindFirstChild("Head") then
+            local dist = (myPos - player.Character.Head.Position).Magnitude
+            if dist < minDist then
+                minDist = dist
+                closest = player.Character
+            end
+        end
+    end
+    return closest
+end
+
+-- Loop Principal
+RunService.RenderStepped:Connect(function()
+    -- Verificar que el personaje existe
+    if not LocalPlayer.Character or not LocalPlayer.Character:FindFirstChild("HumanoidRootPart") then
+        return
+    end
+    
+    local character = LocalPlayer.Character
+    RootPart = character:FindFirstChild("HumanoidRootPart")
+    if not RootPart then return end
+
+    -- 1. AIMBOT
+    if state.Aimbot then
+        local target = getClosestEnemy()
+        if target then
+            local head = target:FindFirstChild("Head")
+            if head then
+                LocalPlayer.CameraMode = Enum.CameraMode.LockFirstPerson
+                LocalPlayer.Character.HumanoidRootPart.CFrame = CFrame.new(RootPart.CFrame.p, head.Position)
+            end
+        end
+    else
+        LocalPlayer.CameraMode = Enum.CameraMode.FreeLook
+    end
+
+    -- 2. RAGEBOT (Teletransporte detrás)
+    if state.Ragebot then
+        local target = getClosestEnemy()
+        if target then
+            local head = target:FindFirstChild("Head")
+            if head then
+                local camCFrame = Camera.CFrame
+                local behindPos = head.Position + (camCFrame.RightVector * 2) + (camCFrame.UpVector * 1) 
+                RootPart.CFrame = CFrame.new(behindPos)
+            end
+        end
+    end
+
+    -- 3. FLY
+    if state.Fly then
+        RootPart.Velocity = Vector3.new(0, 0, 0)
+        local moveDir = Vector3.new(0,0,0)
+        if UserInputService:IsKeyDown(Enum.KeyCode.W) then moveDir = moveDir + Vector3.new(0,0,-1) end
+        if UserInputService:IsKeyDown(Enum.KeyCode.S) then moveDir = moveDir + Vector3.new(0,0,1) end
+        if UserInputService:IsKeyDown(Enum.KeyCode.A) then moveDir = moveDir + Vector3.new(-1,0,0) end
+        if UserInputService:IsKeyDown(Enum.KeyCode.D) then moveDir = moveDir + Vector3.new(1,0,0) end
+        
+        local camCFrame = Camera.CFrame
+        local forward = camCFrame.LookVector
+        local right = camCFrame.RightVector
+        local direction = (forward * -moveDir.Z + right * moveDir.X) * 60
+        RootPart.CFrame = RootPart.CFrame + direction
+    end
+
+    -- 4. NOCLIP
+    if state.Noclip then
+        for _, part in ipairs(character:GetDescendants()) do
+            if part:IsA("BasePart") then
+                part.CanCollide = false
+            end
+        end
+    else
+        for _, part in ipairs(character:GetDescendants()) do
+            if part:IsA("BasePart") then
+                part.CanCollide = true
+            end
+        end
+    end
+
+    -- 5. UNDERGROUND (Altura fija 6.5 studs)
+    if state.Underground then
+        RootPart.Position = Vector3.new(RootPart.Position.X, 6.5, RootPart.Position.Z)
+    end
+end)
+
+print("Script Underground cargado correctamente.")
